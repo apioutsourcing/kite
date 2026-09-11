@@ -258,6 +258,28 @@ public final class ClassPath {
           entries.put(uri, classloader);
         }
       }
+    } else if (classloader.equals(ClassLoader.getSystemClassLoader())) {
+      // Java 9+ (JEP 261) replaced sun.misc.Launcher$AppClassLoader, which was a URLClassLoader,
+      // with jdk.internal.loader.ClassLoaders$AppClassLoader, which is not. The branch above then
+      // contributes nothing, so morphline command discovery silently finds zero CommandBuilders
+      // and every config fails with "No command builder registered for name: ...".
+      //
+      // Fall back to the java.class.path system property, which is what current Guava's ClassPath
+      // does for exactly this reason. On Java 8 the branch above still matches the application
+      // class loader, so this code never runs there and Java 8 behaviour is bit-for-bit unchanged.
+      String javaClassPath = System.getProperty("java.class.path");
+      if (javaClassPath != null) {
+        for (String entry : Splitter.on(File.pathSeparatorChar).omitEmptyStrings().split(javaClassPath)) {
+          try {
+            URI uri = new File(entry).toURI();
+            if (!entries.containsKey(uri)) {
+              entries.put(uri, classloader);
+            }
+          } catch (SecurityException e) {
+            // Unreadable classpath entry; skip it rather than failing the whole scan.
+          }
+        }
+      }
     }
     return ImmutableMap.copyOf(entries);
   }
