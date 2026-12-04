@@ -105,6 +105,15 @@ final class MemoryJavaFileManager extends ForwardingJavaFileManager<JavaFileMana
       }
       // app specific classes are here
       result.addAll(finder.listAll(packageName));
+    } else {
+      // Any other location. On Java 8 there were no module locations and javac resolved java.lang
+      // through PLATFORM_CLASS_PATH, handled above, so answering everything else with an empty
+      // list was harmless. From Java 9 javac resolves platform classes through the module
+      // locations (SYSTEM_MODULES and friends); answering those with an empty list makes javac
+      // report "Unable to find package java.lang in platform classes" and every java{} block in a
+      // morphline fails to compile. Delegate instead, and let the wrapped standard file manager
+      // answer - which it does correctly on both Java 8 and Java 9+.
+      return super.list(location, packageName, set, recurse);
     }
     return result;
   }
